@@ -3,7 +3,8 @@ name: policy
 
 on:
   push:
-    branches: [main]
+    # Ветки check/** позволяют проверить манифесты до попадания в main, за которой следит Argo CD.
+    branches: [main, check/**]
     paths: [infra/**, canary/**, policy/**]
   pull_request:
     paths: [infra/**, canary/**, policy/**]
