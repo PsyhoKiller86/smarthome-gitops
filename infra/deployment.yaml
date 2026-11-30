@@ -41,7 +41,7 @@ spec:
         runAsGroup: 10001
       containers:
         - name: telemetry
-          image: ghcr.io/psyhokiller86/telemetry:a1b39c3c1f7c7ed6e70fce8b05dd50fc6222ecc6
+          image: ghcr.io/psyhokiller86/telemetry:deadbeefdeadbeefdeadbeefdeadbeefdeadbeef
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
