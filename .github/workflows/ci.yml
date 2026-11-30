@@ -88,6 +88,11 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add infra/deployment.yaml canary/rollout.yaml
+          # Повторный запуск того же коммита не меняет манифесты, и коммит не создаётся.
+          if git diff --cached --quiet; then
+            echo "тег уже записан в манифестах"
+            exit 0
+          fi
           git commit -m "ci: telemetry ${GITHUB_SHA::7}"
           git pull --rebase origin main
           git push origin HEAD:main

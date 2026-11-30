@@ -19,6 +19,13 @@ log = logging.getLogger("telemetry")
 # Превышение порога на эту величину и более считается критическим.
 CRITICAL_MARGIN_C = 10.0
 
+# Рекомендация оператору для каждого уровня severity.
+RECOMMENDATIONS = {
+    "ok": "действий не требуется",
+    "warning": "проверить вентиляцию помещения",
+    "critical": "отключить нагреватель и проверить помещение",
+}
+
 
 class Reading(BaseModel):
     sensor_id: str = Field(pattern=r"^[A-Za-z0-9_.-]{1,64}$", description="Идентификатор датчика")
@@ -69,7 +76,7 @@ async def lifespan(app: FastAPI):
     log.info("graceful shutdown complete")
 
 
-app = FastAPI(title="SmartHome telemetry", version="0.1.0", lifespan=lifespan)
+app = FastAPI(title="SmartHome telemetry", version="0.2.0", lifespan=lifespan)
 
 QUIET_PATHS = ("/health/live", "/health/ready", "/metrics")
 
@@ -119,6 +126,7 @@ async def info():
     s: Settings = app.state.settings
     return {
         "service": "smarthome-telemetry",
+        "release": "recommendations",
         "version": s.version,
         "pod": s.pod_name,
         "namespace": s.pod_namespace,
@@ -150,6 +158,7 @@ async def evaluate(reading: Reading):
         "threshold_c": s.alert_threshold_c,
         "exceeded": excess > 0,
         "severity": severity,
+        "recommendation": RECOMMENDATIONS[severity],
         "version": s.version,
         "pod": s.pod_name,
     }
