@@ -1,0 +1,24 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: telemetry
+  namespace: gitops26-canary
+  labels:
+    app: telemetry
+    org.bstu.course: RSIOT
+    org.bstu.variant: "26"
+    org.bstu.slug: 230246-v26
+    org.bstu.student.id: "230246"
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: telemetry.gitops26.local
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: telemetry-stable
+                port:
+                  number: 8106

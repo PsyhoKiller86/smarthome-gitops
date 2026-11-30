@@ -1,0 +1,33 @@
+# Проверка манифестов при ручных изменениях: те же правила, что и в конвейере выпуска.
+name: policy
+
+on:
+  push:
+    branches: [main]
+    paths: [infra/**, canary/**, policy/**]
+  pull_request:
+    paths: [infra/**, canary/**, policy/**]
+
+permissions:
+  contents: read
+
+env:
+  CONFTEST_VERSION: 0.71.1
+  CONFTEST_SHA256: "c3f6b2a753bd56e377a1e51a95ae3e057f926f2e9139f7d5b5dfbbaf810f7985"
+
+jobs:
+  conftest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Установка conftest
+        run: |
+          curl -sSLo conftest.tar.gz "https://github.com/open-policy-agent/conftest/releases/download/v${CONFTEST_VERSION}/conftest_${CONFTEST_VERSION}_Linux_x86_64.tar.gz"
+          echo "${CONFTEST_SHA256}  conftest.tar.gz" | sha256sum -c -
+          sudo tar -xzf conftest.tar.gz -C /usr/local/bin conftest
+
+      - name: Тесты правил и проверка манифестов
+        run: |
+          conftest verify --policy policy
+          conftest test infra canary --policy policy

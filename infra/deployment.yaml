@@ -1,0 +1,106 @@
+# Deployment сервиса телеметрии (вариант 26). За каталогом infra/ следит Argo CD.
+# Тег образа равен SHA коммита и обновляется конвейером; вручную он не меняется.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: telemetry
+  namespace: gitops26
+  labels:
+    app: telemetry
+    org.bstu.course: RSIOT
+    org.bstu.variant: "26"
+    org.bstu.slug: 230246-v26
+    org.bstu.student.id: "230246"
+  annotations:
+    org.bstu.student.github: PsyhoKiller86
+spec:
+  replicas: 3
+  revisionHistoryLimit: 5
+  progressDeadlineSeconds: 180
+  selector:
+    matchLabels:
+      app: telemetry
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  template:
+    metadata:
+      labels:
+        app: telemetry
+        org.bstu.course: RSIOT
+        org.bstu.variant: "26"
+        org.bstu.slug: 230246-v26
+        org.bstu.student.id: "230246"
+    spec:
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+      containers:
+        - name: telemetry
+          image: ghcr.io/psyhokiller86/telemetry:0000000000000000000000000000000000000000
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8106
+          env:
+            - name: PORT
+              value: "8106"
+            - name: STU_ID
+              value: "230246"
+            - name: STU_VARIANT
+              value: "26"
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            # ConfigMap telemetry-config создаётся OpenTofu вместе с namespace.
+            - name: ALERT_THRESHOLD_C
+              valueFrom:
+                configMapKeyRef:
+                  name: telemetry-config
+                  key: ALERT_THRESHOLD_C
+            - name: LOG_LEVEL
+              valueFrom:
+                configMapKeyRef:
+                  name: telemetry-config
+                  key: LOG_LEVEL
+          readinessProbe:
+            httpGet:
+              path: /health/ready
+              port: 8106
+            initialDelaySeconds: 3
+            periodSeconds: 5
+            timeoutSeconds: 2
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /health/live
+              port: 8106
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 3
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sleep", "5"]
+          resources:
+            requests:
+              cpu: 100m
+              memory: 96Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]

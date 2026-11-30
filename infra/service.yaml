@@ -1,0 +1,20 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: telemetry
+  namespace: gitops26
+  labels:
+    app: telemetry
+    org.bstu.course: RSIOT
+    org.bstu.variant: "26"
+    org.bstu.slug: 230246-v26
+    org.bstu.student.id: "230246"
+spec:
+  type: ClusterIP
+  selector:
+    app: telemetry
+  ports:
+    - name: http
+      port: 8106
+      targetPort: 8106
+      protocol: TCP

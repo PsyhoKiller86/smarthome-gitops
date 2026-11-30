@@ -1,0 +1,43 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: telemetry-stable
+  namespace: gitops26-canary
+  labels:
+    app: telemetry
+    org.bstu.course: RSIOT
+    org.bstu.variant: "26"
+    org.bstu.slug: 230246-v26
+    org.bstu.student.id: "230246"
+spec:
+  type: ClusterIP
+  # Селектор дополняется контроллером Argo Rollouts меткой rollouts-pod-template-hash.
+  selector:
+    app: telemetry
+  ports:
+    - name: http
+      port: 8106
+      targetPort: 8106
+      protocol: TCP
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: telemetry-canary
+  namespace: gitops26-canary
+  labels:
+    app: telemetry
+    org.bstu.course: RSIOT
+    org.bstu.variant: "26"
+    org.bstu.slug: 230246-v26
+    org.bstu.student.id: "230246"
+spec:
+  type: ClusterIP
+  # Селектор дополняется контроллером Argo Rollouts меткой rollouts-pod-template-hash.
+  selector:
+    app: telemetry
+  ports:
+    - name: http
+      port: 8106
+      targetPort: 8106
+      protocol: TCP

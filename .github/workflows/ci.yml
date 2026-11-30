@@ -1,0 +1,136 @@
+# Путь коммита: тесты -> проверка манифестов -> образ в GHCR -> новый тег в infra/ -> автосинк Argo CD.
+# Конвейер не обращается к кластеру: изменения забирает Argo CD (pull-модель).
+name: gitops-ci
+
+on:
+  push:
+    branches: [main]
+    # Коммит бота меняет только infra/ и canary/, поэтому повторный запуск не возникает.
+    paths: [app/**]
+  workflow_dispatch:
+
+permissions:
+  contents: write # коммит нового тега
+  packages: write # публикация образа в GHCR
+
+# Запуски выполняются по очереди, чтобы два выпуска не изменяли манифесты одновременно.
+concurrency:
+  group: gitops-ci
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/psyhokiller86/telemetry
+  CONFTEST_VERSION: 0.71.1
+  CONFTEST_SHA256: "c3f6b2a753bd56e377a1e51a95ae3e057f926f2e9139f7d5b5dfbbaf810f7985"
+
+jobs:
+  build-push-bump:
+    name: тесты, образ, новый тег
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Тесты приложения
+        working-directory: app
+        run: |
+          pip install -r requirements-dev.txt
+          python -m pytest -v
+
+      - name: Установка conftest
+        run: |
+          curl -sSLo conftest.tar.gz "https://github.com/open-policy-agent/conftest/releases/download/v${CONFTEST_VERSION}/conftest_${CONFTEST_VERSION}_Linux_x86_64.tar.gz"
+          echo "${CONFTEST_SHA256}  conftest.tar.gz" | sha256sum -c -
+          sudo tar -xzf conftest.tar.gz -C /usr/local/bin conftest
+
+      - name: Policy as code - тесты правил и проверка манифестов
+        run: |
+          conftest verify --policy policy
+          conftest test infra canary --policy policy
+
+      - name: Login GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/setup-qemu-action@v4
+
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Версия приложения - короткий SHA коммита
+        id: meta
+        run: echo "version=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      - name: Сборка и push образа
+        uses: docker/build-push-action@v7
+        with:
+          context: app
+          platforms: linux/amd64,linux/arm64
+          push: true
+          provenance: false
+          tags: ${{ env.IMAGE }}:${{ github.sha }}
+          build-args: APP_VERSION=${{ steps.meta.outputs.version }}
+          labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+
+      - name: Новый тег образа в манифестах
+        run: |
+          sed -i -E "s#(image: ${IMAGE}):[0-9a-f]{40}#\1:${GITHUB_SHA}#" infra/deployment.yaml canary/rollout.yaml
+          grep -n "image:" infra/deployment.yaml canary/rollout.yaml
+          conftest test infra canary --policy policy
+
+      - name: Коммит бота
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add infra/deployment.yaml canary/rollout.yaml
+          git commit -m "ci: telemetry ${GITHUB_SHA::7}"
+          git pull --rebase origin main
+          git push origin HEAD:main
+
+  promote:
+    name: PR в infra-репозиторий
+    needs: build-push-bump
+    runs-on: ubuntu-latest
+    # Права GITHUB_TOKEN не распространяются на другой репозиторий, поэтому используется PAT.
+    permissions:
+      contents: read
+    env:
+      INFRA_REPO: PsyhoKiller86/smarthome-gitops-infra
+      GH_TOKEN: ${{ secrets.INFRA_PAT }}
+    steps:
+      - name: Проверка наличия секрета INFRA_PAT
+        id: pat
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::warning::секрет INFRA_PAT не задан, pull request в infra-репозиторий не создаётся"
+            echo "present=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v7
+        if: steps.pat.outputs.present == 'true'
+        with:
+          repository: ${{ env.INFRA_REPO }}
+          token: ${{ secrets.INFRA_PAT }}
+          path: infra-repo
+
+      - name: Ветка выпуска и pull request
+        if: steps.pat.outputs.present == 'true'
+        working-directory: infra-repo
+        run: |
+          branch="release/telemetry-${GITHUB_SHA::7}"
+          git switch -c "$branch"
+          sed -i -E "s#(image: ghcr.io/psyhokiller86/telemetry):[0-9a-f]{40}#\1:${GITHUB_SHA}#" apps/telemetry/deployment.yaml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "release: telemetry ${GITHUB_SHA::7}"
+          git push --force origin "$branch"
+          gh pr create --repo "$INFRA_REPO" --base main --head "$branch" \
+            --title "release: telemetry ${GITHUB_SHA::7}" \
+            --body "Образ ghcr.io/psyhokiller86/telemetry:${GITHUB_SHA}. Исходный коммит: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/commit/${GITHUB_SHA}"
