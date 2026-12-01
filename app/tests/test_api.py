@@ -44,7 +44,8 @@ def test_severity_thresholds(client, temperature, severity):
 def test_critical_reading_has_recommendation(client):
     response = client.post("/readings/evaluate", json={"sensor_id": "temp-01", "temperature_c": 43.5})
     assert response.json()["recommendation"] == "отключить нагреватель и проверить помещение"
-    assert client.get("/").json()["release"] == "recommendations"
+    assert response.json()["excess_c"] == 13.5
+    assert client.get("/").json()["release"] == "excess-value"
 
 
 def test_invalid_reading_is_rejected(client):
